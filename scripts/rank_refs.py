@@ -55,13 +55,8 @@ TIER_WEIGHTS = {
 RECENT_DAYS = 183
 MIN_CORE_FOR_TIERS = 8
 
-CONFLICT_PATTERN = re.compile(
-    r"\b(contradict|conflict|versus|vs\.?|fair\s+comparison|outperform|"
-    r"superior|inferior|refut|counter-?example|myth|overstated|"
-    r"not\s+necessary|no\s+(gain|improvement|benefit)|"
-    r"does\s+not\s+(improve|help|work)|worse\s+than|revisit|re-?examin)\b",
-    re.I,
-)
+# conflict_signal 由 fetch_refs.py 计算并写入记录，rank_refs 只读取该字段，
+# 不再重复定义正则，避免两处判定口径不一致。
 
 STOPWORDS = {
     "a", "an", "the", "and", "or", "but", "if", "then", "than", "that",

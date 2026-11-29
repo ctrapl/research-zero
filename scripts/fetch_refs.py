@@ -97,12 +97,31 @@ NOISE_TITLE_PATTERN = re.compile(
 
 BOOLEAN_WORDS = {"and", "or", "not"}
 
-# 竞争/冲突信号：只认明确的对比、反驳、推翻，不把常见的 "challenge" 当冲突
-CONFLICT_PATTERN = re.compile(
-    r"\b(contradict|conflict|versus|vs\.?|fair\s+comparison|outperform|"
-    r"superior|inferior|refut|counter-?example|myth|overstated|"
-    r"not\s+necessary|no\s+(gain|improvement|benefit)|"
-    r"does\s+not\s+(improve|help|work)|worse\s+than|revisit|re-?examin)\b",
+# 竞争/冲突信号分三档：strong=明确否定/反驳/推翻，contrast=对比对立/重审框架，
+# weak=纯比较词（outperform/better than 几乎每篇都有，单独出现不算冲突）。
+STRONG_CONFLICT = re.compile(
+    r"\b(contradict\w*|refut\w*|rebut\w*|debunk\w*|overstated|myth\b|"
+    r"does\s+not\s+(work|improve|help|generaliz\w*|scale|hold|reproduce)|"
+    r"(fail\w*|unable|cannot|can\s+not)\s+to\s+(reproduce|replicate|generaliz\w*|"
+    r"match|exceed|recover)|"
+    r"no\s+(gain|improvement|benefit|advantage)|"
+    r"(is|are)\s+(flawed|unreliable|questionable|wrong|misleading|problematic)|"
+    r"fundamental\s+(flaw|limitation|problem|shortcoming)|"
+    r"call\w*\s+(into|in)\s+question)\b",
+    re.I,
+)
+CONTRAST_CONFLICT = re.compile(
+    r"\b(versus|vs\.?|in\s+contrast\s+to|contrary\s+to|"
+    r"unlike\s+(the|prior|previous|existing|conventional|state-of-the-art)|"
+    r"we\s+(argue|challenge|dispute|question)|"
+    r"challenge\w*\s+the\s+(assumption|claim|consensus|view|belief)|"
+    r"fair\s+comparison|comparative\s+(study|evaluation|analysis)|"
+    r"revisit\w*|re-?examin\w*|re-?evaluat\w*)\b",
+    re.I,
+)
+WEAK_COMPARE = re.compile(
+    r"\b(outperform\w*|superior\s+to|inferior\s+to|better\s+than|"
+    r"worse\s+than|comparable\s+to|on\s+par\s+with)\b",
     re.I,
 )
 
@@ -306,12 +325,23 @@ def is_recent_priority(pub_date: str, year, year_now: int) -> bool:
 
 
 def conflict_signal(title: str, abstract: str) -> int:
+    """给"结论冲突/路线相反"打分，供 competitive 层使用。
+
+    strong（明确否定/反驳）与 contrast（对比对立/重审框架）是主信号；
+    weak（outperform 等纯比较词）只在已有强/对比语境时才作佐证，
+    避免"每篇都说 outperform 基线"把正常论文误判成竞争。
+    """
     score = 0
-    if title and CONFLICT_PATTERN.search(title):
-        score += 3
+    if title:
+        score += 4 * len(STRONG_CONFLICT.findall(title))
+        score += 3 * len(CONTRAST_CONFLICT.findall(title))
     if abstract:
-        hits = len(CONFLICT_PATTERN.findall(abstract))
-        score += min(4, hits)
+        strong = len(STRONG_CONFLICT.findall(abstract))
+        contrast = len(CONTRAST_CONFLICT.findall(abstract))
+        score += 3 * min(2, strong)   # 摘要里出现一个明确否定词即算竞争信号
+        score += 1 * min(3, contrast)
+        if (strong + contrast) > 0:
+            score += 1 * min(1, len(WEAK_COMPARE.findall(abstract)))
     return score
 
 
